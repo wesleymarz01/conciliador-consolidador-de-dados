@@ -123,6 +123,20 @@ describe("parseFile — XLSX", () => {
   it("erro para aba inexistente", async () => {
     await expect(parseFile(f(), { sheet: "Mar" })).rejects.toThrow("Aba não encontrada");
   });
+  it("recusa .xlsx que não é planilha (texto renomeado) em vez de ler 0 linhas", async () => {
+    const txt = new File(["id,nome\n1,Ana\n"], "falso.xlsx");
+    await expect(parseFile(txt)).rejects.toThrow("Arquivo .xlsx inválido ou corrompido");
+  });
+  it("aceita .xls binário renomeado para .xlsx", async () => {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["id"], [7]]), "S");
+    const buf = XLSX.write(wb, { type: "array", bookType: "biff8" }) as ArrayBuffer;
+    const s = await parseFile(new File([buf], "antigo.xlsx"));
+    expect(s.rows).toEqual([{ id: "7" }]);
+  });
+  it("recusa .xlsx vazio", async () => {
+    await expect(parseFile(new File([], "vazio.xlsx"))).rejects.toThrow("inválido");
+  });
 });
 
 describe("matrixToRows", () => {

@@ -61,7 +61,16 @@ export async function parseFile(file: File, o: ParseOpts = {}): Promise<Sheet> {
       throw new Error("CSV com aspas sem fechamento");
     return { name: file.name, ...matrixToRows(r.data, skip), skip };
   }
-  const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
+  const buf = await file.arrayBuffer();
+  // .xlsx é um ZIP (começa com "PK\x03\x04"); aceita também .xls binário renomeado (OLE,
+  // "D0 CF 11 E0"). Sem isso, o SheetJS lê texto como planilha e pode devolver 0 linhas, sem erro.
+  // .xls não é conferido: há exportações em HTML/XML.
+  const b = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
+  const zip = b[0] === 0x50 && b[1] === 0x4b && b[2] === 0x03 && b[3] === 0x04;
+  const ole = b[0] === 0xd0 && b[1] === 0xcf && b[2] === 0x11 && b[3] === 0xe0;
+  if (file.name.toLowerCase().endsWith(".xlsx") && !zip && !ole)
+    throw new Error("Arquivo .xlsx inválido ou corrompido");
+  const wb = XLSX.read(buf, { type: "array" });
   const names = wb.SheetNames;
   const read = (n: string) => {
     const ws = wb.Sheets[n]!;
